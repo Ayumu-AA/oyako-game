@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeBoard, type CwPuzzle } from './cwgen';
-import { boardFor, CW_KINDS, cwCells } from './cross';
+import { boardFor, CW_KINDS, cwCells, cwKey } from './cross';
 import { CW_WORDS } from '../data/cwwords';
 
 /** 2文字いじょう つづく ところが ぜんぶ カギのある ことばか（よけいな ことばが できていないか） */
@@ -53,6 +53,14 @@ describe('クロスワードの 盤面づくり', () => {
         for (const w of p.w) cwCells(w).forEach((pos, k) => expect(p.g[pos[0]][pos[1]]).toBe([...w.w][k]));
         /* 行の 長さが そろっているか（画面の マス目が くずれる） */
         p.g.forEach((row) => expect([...row].length).toBe([...p.g[0]].length));
+        /* 字のマスは かならず どれかの ことばに 入っている。
+           どの ことばにも 入っていない マスが あると、タップしても 字が 入れられず
+           「のこり0マス」に ならないので、いつまでも 完成しない */
+        const inWord = new Set<string>();
+        p.w.forEach((w) => cwCells(w).forEach((c) => inWord.add(cwKey(c[0], c[1]))));
+        p.g.forEach((row, r) => [...row].forEach((ch, c) => {
+          if (ch !== '#') expect(inWord.has(cwKey(r, c)), 'lv' + lv + ' idx' + i + ' ' + r + ',' + c).toBe(true);
+        }));
       }
     }
   });

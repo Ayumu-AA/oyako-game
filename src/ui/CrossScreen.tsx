@@ -35,6 +35,7 @@ export function CrossScreen({ level, kana, players, prevIdx, forceIdx = null, on
   const redraw = () => bump((x) => x + 1);
   const [clues, setClues] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [msg, setMsg] = useState<{ cls: string; text: string }>({ cls: '', text: '' });
   const el = useElapsed();
   const finished = useRef(false);
   const onFinishRef = useRef(onFinish); onFinishRef.current = onFinish;
@@ -46,18 +47,25 @@ export function CrossScreen({ level, kana, players, prevIdx, forceIdx = null, on
   const resume = useCallback(() => { if (!paused) return; setPaused(false); el.start(); }, [paused, el]);
   usePauseKeys(paused, pause, resume);
 
-  const after = () => {
-    redraw();
-    if (cwLeft(cw) === 0 && cwAllOk(cw) && !finished.current) {
-      finished.current = true; el.stop();
-      const ms = el.now();
-      const w = cw.puz.w[Math.floor(Math.random() * cw.puz.w.length)];
-      /* クロスワードの 問題は ていがくねん・こうがくねんの 2種類なので、きろくも その2つで もつ */
-      const key = 'oyako-cross-' + dataLv(level);
-      const prev = Number(store(key) || 0);
-      if (!prev || ms < prev) store(key, String(ms));
-      onFinishRef.current({ kind: 'cross', ms, hints: cw.hints, heeName: w.w, heeText: w.q + '、でした。', idx: cw.idx });
-    }
+  /* 字を 入れるたび。前の「ちがうみたい」は 消す（直している さいちゅうに のこると うるさい） */
+  const after = () => { if (msg.text) setMsg({ cls: '', text: '' }); redraw(); };
+
+  /* 「こたえあわせ」。けいさんクロスと 同じ やりかたに そろえている。
+     ぜんぶ 合っているときだけ 完成。どこが ちがうかは 言わない
+     （言うと さがす 楽しみが なくなる。タテとヨコが 交わるのを たよりに 見なおす） */
+  const check = () => {
+    if (finished.current) return;
+    const empty = cwLeft(cw);
+    if (empty > 0) { setMsg({ cls: 'ng', text: 'まだ 空いているマスが ' + empty + 'こ あるよ' }); return; }
+    if (!cwAllOk(cw)) { setMsg({ cls: 'ng', text: 'どこか ちがうみたい。もう一度 見なおしてね' }); return; }
+    finished.current = true; el.stop();
+    const ms = el.now();
+    const w = cw.puz.w[Math.floor(Math.random() * cw.puz.w.length)];
+    /* クロスワードの 問題は ていがくねん・こうがくねんの 2種類なので、きろくも その2つで もつ */
+    const key = 'oyako-cross-' + dataLv(level);
+    const prev = Number(store(key) || 0);
+    if (!prev || ms < prev) store(key, String(ms));
+    onFinishRef.current({ kind: 'cross', ms, hints: cw.hints, heeName: w.w, heeText: w.q + '、でした。', idx: cw.idx });
   };
 
   const puz = cw.puz, sel = cw.sel, selW = puz.w[sel.i], selCells = cwCells(selW), selPos = selCells[sel.pos];
@@ -137,9 +145,11 @@ export function CrossScreen({ level, kana, players, prevIdx, forceIdx = null, on
           <button type="button" data-k="゛" onClick={() => { cwModify(cw, '゛'); after(); }}>てんてん</button>
           <button type="button" data-k="゜" onClick={() => { cwModify(cw, '゜'); after(); }}>まる</button>
           <button type="button" data-k="小" onClick={() => { cwModify(cw, '小'); after(); }}>小さく</button>
-          <button type="button" className="wide" data-k="del" onClick={() => { cwDelete(cw); redraw(); }}>1つけす</button>
+          <button type="button" className="wide" data-k="del" onClick={() => { cwDelete(cw); after(); }}>1つけす</button>
           <button type="button" className="wide" data-k="hint" onClick={() => { cwHint(cw); after(); }}>ここを開く</button>
         </div>
+        {msg.text ? <p className={'cwmsg' + (msg.cls ? ' ' + msg.cls : '')} id="cwmsg">{msg.text}</p> : null}
+        <button className="btn btn-ok cwcheck" id="btn-cwcheck" onClick={check}>こたえあわせ</button>
       </div>
       <PauseOverlay open={paused} info={info} onResume={resume} onRestart={() => { setPaused(false); el.stop(); onRestart(); }} onQuit={() => { setPaused(false); el.stop(); onQuit(); }} />
     </section>

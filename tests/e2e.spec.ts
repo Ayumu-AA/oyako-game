@@ -378,19 +378,23 @@ test('クロスワード：ここを開く で 全部うめると 完成', async
   await page.click('.kbd2 button[data-k="゛"]');   // あ には つかない
   await page.click('.kbd2 button[data-k="小"]');
   await expect(page.locator('#cwgrid .cwcell.inword .ch >> nth=0')).toHaveText('ぁ');
+  /* 入れた ぁ を 消してから。空きが のこっていると こたえあわせは ことわられる */
+  await page.click('#btn-cwcheck');
+  await expect(page.locator('#cwmsg')).toHaveText(/まだ 空いているマスが \d+こ あるよ/);
+  await expect(page.locator('#s-cresult')).toBeHidden();
   /* カギを 1つずつ えらんで「ここを開く」で うめる */
   await page.click('#btn-cluelist');
   const nClues = await page.locator('#cwclues .clue').count();
   for (let i = 0; i < nClues; i++) {
-    if (await page.locator('#s-cresult').isVisible()) break;
     const clue = page.locator('#cwclues .clue').nth(i);
     const len = Number((/（(\d+)文字）/.exec(await clue.innerText()) || [])[1] || 6);
     await clue.click();
-    for (let k = 0; k < len; k++) {
-      if (await page.locator('#s-cresult').isVisible()) break;
-      await page.click('.kbd2 button[data-k="hint"]');
-    }
+    for (let k = 0; k < len; k++) await page.click('.kbd2 button[data-k="hint"]');
   }
+  /* ぜんぶ うまっても、おすまでは 完成に ならない */
+  await expect(page.locator('#cw-left')).toHaveText('0');
+  await expect(page.locator('#s-cresult')).toBeHidden();
+  await page.click('#btn-cwcheck');
   await expect(page.locator('#s-cresult')).toBeVisible();
   await expect(page.locator('#cw-msg')).toHaveText(/マスを \d+回 開けて かんせい！/);
   expect(Number(await page.evaluate(() => localStorage.getItem('oyako-cross-2')))).toBeGreaterThan(0);
