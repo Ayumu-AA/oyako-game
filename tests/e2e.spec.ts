@@ -908,47 +908,32 @@ test('まちがい直し：1問ごとの もちじかんも 全体の 時間も 
   expect(errs).toEqual([]);
 });
 
-test('当日は 早押しだけ あそべる（ほかは COMING SOON）', async ({ page }) => {
+test('おうち用：7つの ゲームも ぜんぶ あそべる（COMING SOON は 出ない）', async ({ page }) => {
   const errs = noErrors(page);
   await page.goto('./');
   await expect(page.locator('#s-title')).toBeVisible();
   await page.click('[data-players="2"]');
   await page.click('[data-level="6"]');
   await expect(page.locator('#s-games')).toBeVisible();
-  await expect(page.locator('[data-tile="battle"]')).toBeEnabled();
-  for (const k of ['relay', 'cross', 'geo']) {
-    await expect(page.locator(`[data-tile="${k}"]`)).toBeDisabled();
+  for (const k of ['battle', 'relay', 'cross', 'geo']) {
+    await expect(page.locator(`[data-tile="${k}"]`), k).toBeEnabled();
   }
-  await expect(page.locator('[data-tile="relay"] .soontag')).toHaveText('COMING SOON');
-  /* うす暗い 板に なっていて、タップしても 画面は 変わらない。
-     ただし 中の 字は 読めること（前は filter で 文字まで 暗くして しまっていた） */
-  const look = await page.locator('[data-tile="relay"]').evaluate((e) => {
-    const lum = (c: string) => {
-      const [r, g, b] = (c.match(/[\d.]+/g) || ['0', '0', '0']).map(Number);
-      const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
-      return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-    };
-    const cs = getComputedStyle(e);
-    const bg = lum(cs.backgroundColor), fg = lum(cs.color);
-    return { bg, contrast: (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05), pe: cs.pointerEvents };
-  });
-  expect(look.bg, '板は うす暗い').toBeLessThan(0.1);
-  expect(look.contrast, '字は しっかり 読める').toBeGreaterThan(7);
-  expect(look.pe).toBe('none');
-  await page.locator('[data-tile="relay"]').click({ force: true, timeout: 3000 }).catch(() => undefined);
-  await expect(page.locator('#s-games')).toBeVisible();
-  /* 1人も 早押しだけ */
+  await expect(page.locator('.soontag')).toHaveCount(0);
+  /* ふさがれていた 親子ヒントリレーが、ほんとうに ひらく */
+  await page.click('[data-tile="relay"]');
+  await expect(page.locator('#s-sub')).toBeVisible();
+  await page.click('#btn-sub-back');
+  /* 1人用も ぜんぶ */
   await page.click('#btn-games-back');
   await page.click('#btn-level-back');
   await page.click('[data-players="1"]');
   await page.click('[data-level="6"]');
-  await expect(page.locator('[data-tile="battle1"]')).toBeEnabled();
-  for (const k of ['geo', 'math', 'numcross', 'cross']) {
-    await expect(page.locator(`[data-tile="${k}"]`)).toBeDisabled();
+  for (const k of ['battle1', 'geo', 'math', 'numcross', 'cross']) {
+    await expect(page.locator(`[data-tile="${k}"]`), k).toBeEnabled();
   }
+  await expect(page.locator('.soontag')).toHaveCount(0);
   expect(errs).toEqual([]);
 });
-
 test('ひとりで まちがえたら こたえを 数秒 見せてから つぎへ', async ({ page }) => {
   const errs = noErrors(page);
   await open(page);

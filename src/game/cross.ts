@@ -1,11 +1,19 @@
 /* 親子クロスワード の 純ロジック */
 import { CROSS, DAKU, HANDAKU, SMALL } from '../data/cross';
+import { makeBoard, type CwPuzzle, type CwWord } from './cwgen';
 import { rng } from './util';
 import type { DataLv } from './types';
 
-export interface CwWord { d: 'A' | 'D'; r: number; c: number; w: string; q: string }
-export interface CwPuzzle { g: string[]; w: CwWord[] }
-const PUZ = CROSS as Record<number, CwPuzzle[]>;
+export type { CwPuzzle, CwWord };
+/* 手作りの 盤面（低学年3・高学年3）。idx の はじめの ぶんは これを つかい、
+   そのあとは 単語辞書から 組み立てる（cwgen.ts） */
+const HAND = CROSS as Record<number, CwPuzzle[]>;
+/** 盤面の 種類。idx は 0〜99（手作り → 生成 の順）*/
+export const CW_KINDS = 100;
+export function boardFor(level: DataLv, idx: number): CwPuzzle {
+  const hand = HAND[level] || HAND[1];
+  return idx < hand.length ? hand[idx] : makeBoard(level, idx);
+}
 
 export function cwKey(r: number, c: number) { return r + '_' + c; }
 export function cwCells(w: CwWord): [number, number][] {
@@ -25,11 +33,10 @@ export interface CwState {
 
 /** 新しい盤面。直前と同じ問題は さける。forceIdx を渡すと その問題（「さいしょから やりなおす」用） */
 export function newCross(level: DataLv, prevIdx: number | null, forceIdx: number | null = null): CwState {
-  const list = PUZ[level] || PUZ[1];
-  let idx = Math.floor(rng() * list.length);
-  if (forceIdx !== null && forceIdx >= 0 && forceIdx < list.length) idx = forceIdx;
-  else if (prevIdx !== null && prevIdx === idx && list.length > 1) idx = (idx + 1) % list.length;
-  const puz = list[idx];
+  let idx = Math.floor(rng() * CW_KINDS);
+  if (forceIdx !== null && forceIdx >= 0 && forceIdx < CW_KINDS) idx = forceIdx;
+  else if (prevIdx !== null && prevIdx === idx) idx = (idx + 1) % CW_KINDS;
+  const puz = boardFor(level, idx);
   const R = puz.g.length, C = puz.g[0].length;
   const nums: Record<string, number> = {}; let n = 0;
   puz.w.slice().sort((a, b) => (a.r - b.r) || (a.c - b.c)).forEach((w) => {

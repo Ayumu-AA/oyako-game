@@ -129,11 +129,21 @@ describe('decks', () => {
     expect(relayDeck('eigo', 1).every((q) => q.art)).toBe(true);
   });
   it('ほかの教科は 学年で 完全に 分かれる', () => {
-    for (const sub of ['kokugo', 'rika', 'rekishi', 'eigo'] as const) {
+    for (const sub of ['kokugo', 'rekishi', 'eigo'] as const) {
       const a = relayDeck(sub, 1).map((q) => q.name), b = relayDeck(sub, 2).map((q) => q.name);
       expect(a.length, sub).toBeGreaterThan(0); expect(b.length, sub).toBeGreaterThan(0);
       expect(a.some((x) => b.includes(x)), sub).toBe(false);
     }
+  });
+  /* 理科だけは こたえが かさなる。はやおし用の 400問を ヒントの形に 直して 足したので、
+     「水」「空気」のように 3年でも 5年でも こたえに なる ことばが 出てくる（問題文は ちがう）。
+     かさなるのは 一部までで、学年の 色あいは のこっている ことを たしかめる */
+  it('理科は 低学年・高学年とも 100問いじょう あり、かさなりは 一部まで', () => {
+    const a = relayDeck('rika', 1).map((q) => q.name), b = relayDeck('rika', 2).map((q) => q.name);
+    expect(a.length).toBeGreaterThanOrEqual(100);
+    expect(b.length).toBeGreaterThanOrEqual(200);
+    const both = a.filter((x) => b.includes(x)).length;
+    expect(both / a.length).toBeLessThan(0.5);
   });
   it('ヒントは 6つのプールから 3つ', () => {
     const q = relayDeck('flag', 1).find((x) => x.name === '日本')!;

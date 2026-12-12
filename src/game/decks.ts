@@ -1,7 +1,9 @@
 /* 出題デッキ。モードと学年から その回に出す問題の並びを作る */
 import { PCODE, PREF, FLAG, KOKUGO, RIKA, REKISHI, EIGO, LV1_PREF, LV1_FLAG, HINT2 } from '../data/questions';
 import { KANJI_Q } from '../data/kanji';
+import { RIKA_Q } from '../data/rika';
 import { REKISHI_IMAGES } from '../data/rekishi_images';
+import { plain } from './furigana';
 import { hasArt } from './art';
 import { makePuzzle } from './math10';
 import { orderBySeen, missKeys } from './records';
@@ -29,13 +31,52 @@ export function relayDeck(sub: Subject, lv: DataLv): RelayQ[] {
   }
   const src = SRC[sub];
   if (!src) return [];
-  return orderBySeen(sub, src.filter((q) => {
+  const rows: RelayQ[] = src.filter((q) => {
     /* 理科だけ 学年（3〜6）で 持っている。ヒントリレーは 低学年・高学年の 2段階なので ならす */
     if ((q[5] > 2 ? dataLv(q[5] as Level) : q[5]) !== lv) return false;
     /* 英語モードは 絵が用意できている単語だけ出す（IMAGES に足せば自動で仲間入り） */
     if (sub === 'eigo') return hasArt(q[6]);
     return true;
-  }).map((q) => ({ name: q[0], yomi: q[1], tag: q[2], hints: q[3].concat((HINT2_MAP[sub] || {})[q[0]] || []), fact: q[4], art: artOf(sub, q), sub })));
+  }).map((q) => ({ name: q[0], yomi: q[1], tag: q[2], hints: q[3].concat((HINT2_MAP[sub] || {})[q[0]] || []), fact: q[4], art: artOf(sub, q), sub }));
+  /* 理科は はやおし用に あつめた 400問も ヒントの形に 直して 足す。
+     こたえが かぶる ときは 先に ある ほう（もとからの ヒント形式）を のこす */
+  return orderBySeen(sub, sub === 'rika' ? byName(rows.concat(rikaQRelay(lv))) : rows);
+}
+/** こたえが 同じ ものは さいしょの 1つだけ のこす */
+function byName(rows: RelayQ[]): RelayQ[] {
+  const seen = new Set<string>();
+  return rows.filter((q) => !seen.has(q.name) && !!seen.add(q.name));
+}
+
+/* ===== 理科の 4たく400問を ヒントリレーの 形に 直す =====
+   RIKA_Q は [単元, 問題文, こたえ, まちがい5つ, 解説] で ヒントを 持っていないので、ここで 組み立てる。
+     ヒント1 … 問題文（そのまま 読みあげれば ヒントに なる）
+     ヒント2 … 解説の こたえを ○○で かくした もの（かくせる 問題だけ）
+     ヒント3 … 字の数。1文字の ときは 数だけ（はじめの字を 出すと こたえが そのまま 分かる）
+   「どれ？」のように 4つの 選たく肢が ないと 決まらない 問題は、ヒントリレーには 出さない。 */
+const RQ_SKIP = /どれ|どちら|どっち|正しい|ただしい/;
+/** 「水{みず}」→「みず」。ぜんぶ かなに ならない ときは 空（ふりがな なし の あつかい） */
+function yomiOf(s: string): string {
+  const y = s.replace(/([一-鿿々〆ヶ]+)\{([ぁ-ゟー]+)\}/g, '$2');
+  return /[一-鿿]/.test(y) ? '' : y;
+}
+export function rikaQRelay(lv: DataLv): RelayQ[] {
+  const out: RelayQ[] = [];
+  for (let g = 3; g <= 6; g++) {
+    if (dataLv(g as Level) !== lv) continue;
+    for (const row of RIKA_Q[g] || []) {
+      const [tag, ask, rawAns, , fact] = row;
+      const name = plain(rawAns);
+      if (RQ_SKIP.test(plain(ask))) continue;
+      if (plain(ask).indexOf(name) >= 0) continue;   /* 問題文の 中に こたえが 出てしまう */
+      const hints = [ask];
+      if (fact.indexOf(name) >= 0) hints.push(fact.split(name).join('○○'));
+      const n = [...name].length;
+      hints.push(n === 1 ? 'こたえは 1文字' : 'こたえは ' + n + '文字。はじめは「' + [...name][0] + '」');
+      out.push({ name, yomi: yomiOf(rawAns), tag, hints, fact, art: null, sub: 'rika' });
+    }
+  }
+  return out;
 }
 /** その問題の 絵。えいごは データの 7番目の キー、れきしの 人物は 名前で 似顔絵を さがす */
 function artOf(sub: Subject, q: Row): RelayQ['art'] {

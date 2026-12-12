@@ -88,13 +88,17 @@ const TILE_SVG: Record<string, string> = {
 
 /** ホームの タイル1つぶん。g（ジャンルえらびへ）か m（あそびかたへ）の どちらかを 持つ */
 export interface Tile { k: string; g?: Group; m?: Mode; b: string; s: string; soon?: boolean }
-/* 当日（12月のイベント）に あそべる ゲーム。ここに 無いものは「COMING SOON」で 押せない。
-   当日が すんだら ONLY を null に すれば ぜんぶ もどる */
-export const EVENT_ONLY: string[] | null = ['battle', 'battle1', 'miss', 'miss1'];
+/* イベント当日だけ あそべる ゲームを しぼる つまみ。ここに 無いものは「COMING SOON」で 押せない。
+   12月の イベントが 無事 おわり、ここからは おうちで あそぶ アプリに なったので null（ぜんぶ あそべる）。
+   つぎの イベントで また しぼりたく なったら、['battle', 'battle1', 'miss', 'miss1'] のように 書く */
+export function eventOnly(): string[] | null { return null; }
 /** ぜんぶ あそべるように する つまみ（作っている あいだ と テスト用）。
     せってい画面には 出さない。localStorage に oyako-allgames=1 を 入れると ひらく */
 export const allGames = () => store('oyako-allgames') === '1';
-export const playable = (k: string) => allGames() || !EVENT_ONLY || EVENT_ONLY.includes(k);
+export const playable = (k: string) => {
+  const only = eventOnly();
+  return allGames() || !only || only.includes(k);
+};
 export const GAMES: Record<1 | 2, Tile[]> = {
   2: [
     { k: 'relay', g: 'relay', b: '親子ヒントリレー', s: '6つの ジャンル' },
