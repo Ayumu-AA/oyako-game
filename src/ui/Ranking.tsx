@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { RANKS } from '../data/texts';
 import { checkNick, suggestNick, NICK_MAX, getNick, setNickLocal, isTaken, loadTakenNames, setTakenNames } from '../lib/nickname';
 import { enqueueProfile, flush, queueLength } from '../lib/sync';
-import { cachedTable, fetchTable, fetchNames, RANK_MODES, type RankTable } from '../lib/ranking';
+import { cachedTable, fetchTable, fetchNames, RANK_MODES, SPANS, SPAN_WORD, type RankTable, type Span } from '../lib/ranking';
 import { eventCode } from '../lib/config';
 import { CONFIG } from './texts';
 import { GRADES, gradeLabel } from '../game/types';
@@ -81,22 +81,24 @@ function fmtRow(mode: Mode, r: { score: number }) {
 export function RankingScreen({ mode0, level0, nick, onBack, onName }: { mode0: Mode; level0: Level; nick: string | null; onBack: () => void; onName: () => void }) {
   const [mode, setMode] = useState<Mode>(mode0);
   const [level, setLevel] = useState<Level>(level0);
+  /* はじめに 出すのは「今週」。ぜんぶだと 1位が 入れかわらず、あとから 始めた子が あきらめる */
+  const [span, setSpan] = useState<Span>('week');
   const ev = eventCode();
-  const [t, setT] = useState<RankTable | null>(() => cachedTable(ev, mode0, level0));
+  const [t, setT] = useState<RankTable | null>(() => cachedTable(ev, mode0, level0, 'week'));
   const [state, setState] = useState<'loading' | 'ok' | 'offline'>('loading');
-  const load = useCallback(async (m: Mode, l: Level) => {
+  const load = useCallback(async (m: Mode, l: Level, sp: Span) => {
     setState('loading');
-    setT(cachedTable(ev, m, l));
+    setT(cachedTable(ev, m, l, sp));
     /* 送りかけの 点数（いまの回）を 先に 流してから 表を 取る。つながらない回線で 待たせすぎない：8秒で あきらめる */
-    const r = await Promise.race([flush().then(() => fetchTable(ev, m, l)), new Promise<null>((res) => setTimeout(() => res(null), 8000))]);
+    const r = await Promise.race([flush().then(() => fetchTable(ev, m, l, sp)), new Promise<null>((res) => setTimeout(() => res(null), 8000))]);
     if (r) { setT(r); setState('ok'); } else setState('offline');
   }, [ev]);
-  useEffect(() => { void load(mode, level); }, [mode, level, load]);
+  useEffect(() => { void load(mode, level, span); }, [mode, level, span, load]);
   useEffect(() => {
-    const on = () => { void load(mode, level); };
+    const on = () => { void load(mode, level, span); };
     window.addEventListener('online', on);
     return () => window.removeEventListener('online', on);
-  }, [mode, level, load]);
+  }, [mode, level, span, load]);
 
   const [pend, setPend] = useState(0);
   useEffect(() => { setPend(queueLength()); }, [t, state]);
@@ -123,12 +125,14 @@ export function RankingScreen({ mode0, level0, nick, onBack, onName }: { mode0: 
       )}
       <PickGrid id="seg-rank-level" label="がくねん" cols={3} className="grades" value={level} onPick={(l) => setLevel(l)}
         options={GRADES.map((g) => ({ v: g, b: <><Raw as="i" className="gcrown" html={CROWN} />{gradeLabel(g)}</> }))} />
+      <PickGrid id="seg-rank-span" label="いつの" cols={3} value={span} onPick={(s) => setSpan(s)}
+        options={SPANS.map((s) => ({ v: s.v, b: s.b }))} />
 
       <div className="ranklist" id="rank-list">
         {state === 'offline' && <p className="rankmsg" id="rank-offline">{t ? 'いまは つながっていません。前に見た表です' : 'つながると 出ます'}</p>}
         {state === 'loading' && !t && <p className="rankmsg">よみこみ中…</p>}
         {t && rows.length === 0 && state !== 'loading' && (
-          <p className="rankmsg big"><Raw as="i" className="cup" html={PODIUM} />まだ だれも あそんでいません。<br />いちばんのりを ねらおう！</p>
+          <p className="rankmsg big"><Raw as="i" className="cup" html={PODIUM} />{SPAN_WORD[span]}は まだ だれも あそんでいません。<br />いちばんのりを ねらおう！</p>
         )}
         {rows.length > 0 && (
           <ol className="ranktbl">
@@ -156,7 +160,7 @@ export function RankingScreen({ mode0, level0, nick, onBack, onName }: { mode0: 
             )}
           </ol>
         )}
-        {t && t.total > 0 && <p className="ranknote">{t.total}人が あそびました</p>}
+        {t && t.total > 0 && <p className="ranknote">{SPAN_WORD[span]}は {t.total}人が あそびました</p>}
         {/* 送れていない 点数が あるときだけ 出す（当日 気づけるように） */}
         {pend > 0 && <p className="ranknote warn" id="rank-pend">まだ 送れていない 点数が {pend}件 あります</p>}
       </div>
